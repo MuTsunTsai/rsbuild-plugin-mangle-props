@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
+import { AmbiguityTracker } from "./ambiguity.ts";
 import { findExports, findSites } from "./walk.ts";
 
 import type { SiteKind } from "./walk.ts";
@@ -69,8 +70,12 @@ interface SourceScan {
 	htmlTokens: Set<string>;
 	/** Names declared in the bodies of namespaces. */
 	nsDeclared: Set<string>;
-	/** Names declared outside of namespaces. */
-	outerDeclared: Set<string>;
+	/**
+	 * Names declared in namespaces that identifiers in the namespaces may
+	 * not refer to, since they are also declared outside of namespaces,
+	 * in the same file or globally.
+	 */
+	ambiguous: Set<string>;
 }
 
 interface Exclusions extends SourceScan {
@@ -119,9 +124,7 @@ function getSkipReason(name: string, ex: Exclusions): SkipReason | null {
 	if(ex.reserved.has(name)) return "reserved";
 	if(ex.exported.has(name)) return "exported";
 	// Identifiers in namespaces with this name may refer to outer variables.
-	if(ex.nsDeclared.has(name) && ex.outerDeclared.has(name)) {
-		return "ambiguous";
-	}
+	if(ex.ambiguous.has(name)) return "ambiguous";
 	if(ex.libTokens.has(name)) return "used in dependencies";
 	if(ex.htmlTokens.has(name)) return "used in HTML";
 	return null;
@@ -132,16 +135,12 @@ function scanSources(options: MangleMapOptions, sfc?: VueSFC): SourceScan {
 	const names = new Map<string, NameInfo>();
 	const exported = new Set<string>();
 	const htmlTokens = new Set<string>();
-	const nsDeclared = new Set<string>();
-	const outerDeclared = new Set<string>();
+	const tracker = new AmbiguityTracker();
 
 	function addSites(code: string, file: string, rel: string): void {
 		for(const e of findExports(code, file)) exported.add(e);
 		for(const site of findSites(code, file, pattern)) {
-			if(site.declaration) {
-				const set = site.inNamespace ? nsDeclared : outerDeclared;
-				set.add(site.name);
-			}
+			if(site.declaration) tracker.add(site);
 			if(site.kind == "outer") continue;
 			let info = names.get(site.name);
 			if(!info) {
@@ -163,9 +162,14 @@ function scanSources(options: MangleMapOptions, sfc?: VueSFC): SourceScan {
 		for(const file of listFiles(full, SOURCE_EXT)) {
 			const rel = path.relative(root, file).replace(/\\/g, "/");
 			for(const code of getScripts(file, sfc)) addSites(code, file, rel);
+			tracker.endFile();
 		}
 	}
-	return { names, exported, htmlTokens, nsDeclared, outerDeclared };
+	return {
+		names, exported, htmlTokens,
+		nsDeclared: tracker.nsDeclared,
+		ambiguous: tracker.getAmbiguous(),
+	};
 }
 
 function scanReserved(options: MangleMapOptions, sfc?: VueSFC): Set<string> {

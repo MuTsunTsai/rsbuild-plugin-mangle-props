@@ -23,6 +23,11 @@ export namespace NS {
 	export const $nsMember = 1;
 	// May refer to the outer variable.
 	export const _ambiguous = 1;
+	// Declared outside of namespaces only in another module (c.ts).
+	export const $otherModule = 1;
+	// Declared globally (global.d.ts and script.ts).
+	export const $ambientGlobal = 1;
+	export const $scriptGlobal = 1;
 }
 
 NS._ambiguous;

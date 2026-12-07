@@ -61,12 +61,14 @@ A property name matching `pattern` is mangled unless it is:
 - in `reserved`, or used in the directories of `reserveFrom`;
 - exported by a module (modules can be imported as namespace objects, and Rspack mangles exports by itself anyway);
 - used as a property name or a string in the scanned packages (see `packages`) or in HTML files in the sources;
-- declared in a TypeScript namespace and also declared as a variable, function etc. outside of namespaces (see below).
+- declared in a TypeScript namespace and also declared as a variable, function etc. outside of namespaces in the same file or globally (see below).
 
 Members of TypeScript namespaces are compiled into property assignments using the names of the declarations,
 so their declarations and the references to them inside namespaces are renamed together with the properties.
 Since the plugin doesn't analyze scopes, a name is considered ambiguous (and is not mangled)
-if it is also declared outside of namespaces, in which case an identifier inside a namespace might refer to the outer one.
+if it is also declared outside of namespaces in the same file, or globally (in a script that is not a module, or in an ambient declaration),
+in which case an identifier inside a namespace might refer to the outer one.
+Local declarations in other modules don't matter.
 
 These rules are conservative: when in doubt, a name is left as is.
 Use the `report` option to see which names are mangled or skipped, and why.

@@ -30,6 +30,8 @@ describe("createMangleMap", () => {
 			$e2e: "reserved",
 			$exported: "exported",
 			_ambiguous: "ambiguous",
+			$ambientGlobal: "ambiguous",
+			$scriptGlobal: "ambiguous",
 			_libProp: "used in dependencies",
 			$libString: "used in dependencies",
 			_depProp: "used in dependencies",
@@ -41,7 +43,10 @@ describe("createMangleMap", () => {
 		const { map, names } = await create();
 		// Local variables in dependencies don't matter.
 		expect(Object.keys(map).sort())
-			.toEqual(["$common", "$common2", "$nsMember", "_local", "_rare"]);
+			.toEqual([
+				"$common", "$common2", "$nsMember", "$otherModule",
+				"_local", "_rare",
+			]);
 		// Includes the usage in the script of the Vue SFC,
 		// but not in the template.
 		expect(names.get("$common")!.count).toBe(4);
@@ -49,8 +54,9 @@ describe("createMangleMap", () => {
 		// Ties are broken alphabetically.
 		expect(map.$common2).toBe("$b");
 		expect(map.$nsMember).toBe("$c");
-		expect(map._local).toBe("$d");
-		expect(map._rare).toBe("$e");
+		expect(map.$otherModule).toBe("$d");
+		expect(map._local).toBe("$e");
+		expect(map._rare).toBe("$f");
 	});
 
 	it("Avoids the names that are taken", async () => {
@@ -61,7 +67,9 @@ describe("createMangleMap", () => {
 
 	it("Lists the members of namespaces to be renamed", async () => {
 		const { scoped } = await create();
-		expect(scoped).toEqual(["$nsMember"]);
+		// Local variables in other modules cannot be referred to
+		// in the namespace, so `$otherModule` is not ambiguous.
+		expect(scoped.sort()).toEqual(["$nsMember", "$otherModule"]);
 	});
 
 	it("Generates readable names in debug mode", async () => {

@@ -70,6 +70,24 @@ describe("findSites", () => {
 		]);
 	});
 
+	it("Marks declarations visible in other files as global", () => {
+		function globals(code: string, fileName = "test.ts"): string[] {
+			return findSites(code, fileName, PATTERN)
+				.filter(s => s.global).map(s => s.name);
+		}
+		// Modules
+		expect(globals("export {}; const $a = 1; function f($b) {}")).toEqual([]);
+		expect(globals("import x from \"x\"; const $a = 1;")).toEqual([]);
+		// Scripts
+		expect(globals("const $a = 1; function f($b) {}"))
+			.toEqual(["$a", "$b"]);
+		// Ambient declarations
+		expect(globals("export {}; declare global { const $a: number; }"))
+			.toEqual(["$a"]);
+		expect(globals("declare const $a: number;", "types.d.ts"))
+			.toEqual(["$a"]);
+	});
+
 	it("Finds decorated members", () => {
 		const code = "class A { @dec $x = 1; @watch(\"$x\") _f() {} " +
 			"@watch(/* @__KEY__ */ \"$x\") _g() {} @a.$b accessor $c = 1; }";

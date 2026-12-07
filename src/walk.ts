@@ -37,6 +37,11 @@ export interface Site {
 	inNamespace: boolean;
 	/** Whether the site declares a local name (variable, function etc.). */
 	declaration: boolean;
+	/**
+	 * Whether the declaration may be visible in other files,
+	 * i.e. it is in a script (not a module) or in an ambient context.
+	 */
+	global: boolean;
 }
 
 interface WalkState {
@@ -206,8 +211,14 @@ class Walker {
 		}
 		if(!this._pattern.test(name)) return;
 		this._added.add(node);
-		const { inNamespace } = this._state;
-		this._sites.push({ kind, name, start, end, inNamespace, declaration });
+		const { inNamespace, ambient } = this._state;
+		// Being conservative, ambient declarations are considered global even
+		// in modules (they may be in `declare global`).
+		const global = declaration &&
+			(ambient || !ts.isExternalModule(this._sf));
+		this._sites.push({
+			kind, name, start, end, inNamespace, declaration, global,
+		});
 	}
 }
 
