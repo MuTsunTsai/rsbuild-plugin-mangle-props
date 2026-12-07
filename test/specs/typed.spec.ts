@@ -27,14 +27,19 @@ describe("Type-aware dependency check", () => {
 
 	it("Mangles the names only used by our own objects", async () => {
 		const { map, skipped, typedSafe } = await create(["tsconfig.json"]);
-		expect(Object.keys(map).sort()).toEqual(["_destructured", "_shared"]);
+		const safe = [
+			"_declared", "_destructured", "_libOwn", "_partial", "_shared",
+		];
+		expect(Object.keys(map).sort()).toEqual(safe);
 		// These are excluded from the verification after the build.
-		expect(typedSafe.sort()).toEqual(["_destructured", "_shared"]);
+		expect(typedSafe.sort()).toEqual(safe);
 		expect(Object.fromEntries(skipped)).toEqual({
 			// Accessing a member of the dependency
 			_touched: "used in dependencies",
 			// Overriding a member of the dependency
 			_override: "used in dependencies",
+			// Same, in a declaration file of the sources
+			_viaDts: "used in dependencies",
 			// Contextually typed by a type of the dependency
 			_ctx: "used in dependencies",
 			// Our object passed as a type of the dependency

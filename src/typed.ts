@@ -65,22 +65,64 @@ export function analyzeTypes(
 			sourceDirs.some(d => f.startsWith(d));
 	};
 
+	const getSourceFile = createSourceFileCache();
 	for(const config of expandReferences(root, tsconfigs)) {
+		const host = ts.createCompilerHost(config.options);
+		host.getSourceFile = getSourceFile(config.options, host);
 		const program = ts.createProgram({
 			rootNames: config.fileNames,
 			options: config.options,
 			projectReferences: config.projectReferences,
+			host,
 		});
 		const checker = new BindingChecker(
 			program.getTypeChecker(), names, isSource, result.unsafe
 		);
 		for(const sf of program.getSourceFiles()) {
-			if(sf.isDeclarationFile || !isSource(sf.fileName)) continue;
-			result.covered.add(normalize(path.relative(root, sf.fileName)));
+			// Declaration files in the sources are checked too, since they may
+			// extend the types of the dependencies.
+			if(!isSource(sf.fileName)) continue;
+			const rel = normalize(path.relative(root, sf.fileName));
+			// Already checked in another project
+			if(result.covered.has(rel)) continue;
+			result.covered.add(rel);
 			checker.check(sf);
 		}
 	}
 	return result;
+}
+
+/**
+ * Shares the parsed source files (most notably the declarations of the
+ * dependencies) among the programs, like the document registry of the
+ * TypeScript language service.
+ */
+function createSourceFileCache(): (
+	options: ts.CompilerOptions, host: ts.CompilerHost
+) => ts.CompilerHost["getSourceFile"] {
+	const cache = new Map<string, ts.SourceFile | undefined>();
+	return (options, host) => {
+		const original = host.getSourceFile.bind(host);
+		// Options affecting parsing and binding
+		const settings = JSON.stringify([
+			options.target, options.module, options.moduleResolution,
+			options.jsx, options.strict, options.alwaysStrict,
+			options.experimentalDecorators, options.allowJs,
+		]);
+		return (fileName, version, ...rest) => {
+			const key = JSON.stringify([
+				fileName,
+				typeof version == "object" ?
+					[version.languageVersion, version.impliedNodeFormat] :
+					version,
+				settings,
+			]);
+			if(!cache.has(key)) {
+				cache.set(key, original(fileName, version, ...rest));
+			}
+			return cache.get(key);
+		};
+	};
 }
 
 function normalize(file: string): string {
@@ -207,29 +249,40 @@ class BindingChecker {
 	}
 
 	/**
-	 * Values (such as class instances) passed to or assigned as
-	 * a type of a dependency that has members with the names.
+	 * Values (such as class instances) passed to or assigned as a type
+	 * having members declared in a dependency, where the values have
+	 * members of our own with the same names.
+	 *
+	 * It is the members, not the types, that matter: passing an object of
+	 * the dependency to the dependency is fine, and so is passing our object
+	 * as `Partial<T>` (which is declared in the TypeScript library) of our `T`.
 	 */
 	private _checkFlow(node: ts.Expression): void {
 		const target = this._checker.getContextualType(node);
-		if(!target || !this._isForeignType(target)) return;
-		const source = this._checker.getTypeAtLocation(node);
+		if(!target) return;
+		let source: ts.Type | undefined;
 		for(const prop of this._checker.getPropertiesOfType(target)) {
 			const name = prop.getName();
-			if(!this._names.has(name)) continue;
-			if(this._checker.getPropertyOfType(source, name)) {
+			// Members without declarations are synthesized, for example from
+			// binding patterns (`const { $x } = a`, see `_checkBinding()`).
+			const foreign = this._isForeignSymbol(prop, false);
+			if(!this._names.has(name) || !foreign) continue;
+			source ??= this._checker.getTypeAtLocation(node);
+			const own = this._checker.getPropertyOfType(source, name);
+			if(own && !this._isForeignSymbol(own, false)) {
 				this._unsafe.add(name);
 			}
 		}
 	}
 
-	/** Whether any part of the type is declared outside of the sources. */
-	private _isForeignType(type: ts.Type): boolean {
-		const types = type.isUnionOrIntersection() ? type.types : [type];
-		return types.some(t => {
-			const symbol = t.aliasSymbol ?? t.getSymbol();
-			return symbol?.declarations?.some(d => this._isForeign(d)) ?? false;
-		});
+	/**
+	 * Whether any declaration of the symbol is outside of the sources.
+	 * @param unknown The result for symbols without declarations.
+	 */
+	private _isForeignSymbol(symbol: ts.Symbol, unknown = true): boolean {
+		const decls = symbol.declarations ?? [];
+		if(!decls.length) return unknown;
+		return decls.some(d => this._isForeign(d));
 	}
 
 	private _checkProperty(name: string, type: ts.Type): void {
@@ -239,10 +292,7 @@ class BindingChecker {
 	}
 
 	private _checkSymbol(name: string, symbol: ts.Symbol): void {
-		const decls = symbol.declarations ?? [];
-		if(!decls.length || decls.some(d => this._isForeign(d))) {
-			this._unsafe.add(name);
-		}
+		if(this._isForeignSymbol(symbol)) this._unsafe.add(name);
 	}
 
 	private _isForeign(decl: ts.Declaration): boolean {

@@ -1,4 +1,4 @@
-import { Base, Thing, configure, take } from "tlib";
+import { Base, Thing, configure, take, use } from "tlib";
 
 // Our own properties; safe although the names are used in tlib.
 export class Mine {
@@ -10,6 +10,16 @@ export class Mine {
 const mine = new Mine();
 mine._shared++;
 const { _destructured } = mine;
+
+export class Mine2 {
+	public _libOwn = 1;
+	public _partial = 2;
+}
+// Passing an object of tlib to tlib doesn't involve our `_libOwn`.
+use(new Thing());
+// `Partial` is declared in the TypeScript library, but `_partial` is ours.
+function update(m: Partial<Mine2>): void { console.log(m); }
+update(new Mine2());
 
 // Bound to the members of tlib; not safe.
 export class Sub extends Base {
