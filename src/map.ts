@@ -230,11 +230,15 @@ function assignNames(
 	return map;
 }
 
-const FIRST = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const REST = FIRST + "0123456789_$";
+/**
+ * Since the names always start with `$`, digits etc. can be used
+ * from the second character on.
+ */
+const CHARS =
+	"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$";
 
 /**
- * Generates `$a`, `$b`, ..., `$Z`, `$aa`, `$ba`, ...
+ * Generates `$a`, `$b`, ..., `$Z`, `$0`, ..., `$9`, `$_`, `$$`, `$aa`, ...
  * The leading `$` ensures that mangled names never collide with
  * ordinary property names.
  */
@@ -257,13 +261,14 @@ function debugName(name: string, suffix: string, taken: Set<string>): string {
 	return result;
 }
 
+/** Bijective base-64, so that no length is skipped. */
 function encode(n: number): string {
-	let result = FIRST[n % FIRST.length];
-	n = Math.floor(n / FIRST.length);
+	let result = CHARS[n % CHARS.length];
+	n = Math.floor(n / CHARS.length);
 	while(n > 0) {
 		n--;
-		result += REST[n % REST.length];
-		n = Math.floor(n / REST.length);
+		result += CHARS[n % CHARS.length];
+		n = Math.floor(n / CHARS.length);
 	}
 	return result;
 }
