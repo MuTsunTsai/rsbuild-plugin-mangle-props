@@ -45,7 +45,7 @@ describe("createMangleMap", () => {
 		expect(Object.keys(map).sort())
 			.toEqual([
 				"$common", "$common2", "$nsMember", "$otherModule",
-				"_local", "_rare",
+				"$runtime", "$typed", "_local", "_rare",
 			]);
 		// Includes the usage in the script of the Vue SFC,
 		// but not in the template.
@@ -55,8 +55,18 @@ describe("createMangleMap", () => {
 		expect(map.$common2).toBe("$b");
 		expect(map.$nsMember).toBe("$c");
 		expect(map.$otherModule).toBe("$d");
-		expect(map._local).toBe("$e");
-		expect(map._rare).toBe("$f");
+		expect(map.$runtime).toBe("$e");
+		expect(map._local).toBe("$g");
+		expect(map._rare).toBe("$h");
+	});
+
+	it("Ignores type-only sites when sorting by frequency", async () => {
+		const { map, names } = await create();
+		// 3 sites, but only 1 remains after compilation.
+		expect(names.get("$typed")!.count).toBe(3);
+		expect(names.get("$typed")!.kinds.type).toBe(2);
+		// After all the names with 2 runtime sites
+		expect(map.$typed).toBe("$f");
 	});
 
 	it("Avoids the names that are taken", async () => {

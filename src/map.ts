@@ -215,10 +215,13 @@ function assignNames(
 		...ex.exported, ...ex.reserved,
 	]);
 
-	// More frequent names get shorter names.
-	candidates.sort((a, b) =>
-		names.get(b)!.count - names.get(a)!.count || (a < b ? -1 : 1)
-	);
+	// More frequent names get shorter names. Type-only sites are erased
+	// by the compiler, so they don't count.
+	const weight = (name: string): number => {
+		const info = names.get(name)!;
+		return info.count - (info.kinds.type ?? 0);
+	};
+	candidates.sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : 1));
 	const map: Record<string, string> = {};
 	const gen = nameGenerator(taken);
 	for(const name of candidates) {
