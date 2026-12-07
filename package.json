@@ -1,6 +1,6 @@
 {
 	"name": "@mutsuntsai/rsbuild-plugin-mangle-props",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Mangle property names consistently across all chunks and workers for Rsbuild.",
 	"keywords": [
 		"rsbuild",
