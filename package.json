@@ -1,0 +1,62 @@
+{
+	"name": "@mutsuntsai/rsbuild-plugin-mangle-props",
+	"version": "0.1.0",
+	"description": "Mangle property names consistently across all chunks and workers for Rsbuild.",
+	"keywords": [
+		"rsbuild",
+		"rsbuild-plugin",
+		"rspack",
+		"mangle",
+		"minify"
+	],
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"author": "Mu-Tsun Tsai <don.m.t.tsai@gmail.com> (https://github.com/MuTsunTsai)",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/MuTsunTsai/rsbuild-plugin-mangle-props"
+	},
+	"license": "MIT",
+	"types": "./dist/index.d.ts",
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "rslib build",
+		"dev": "rslib build --watch",
+		"lint": "eslint .",
+		"test": "rstest"
+	},
+	"devDependencies": {
+		"@jridgewell/trace-mapping": "^0.3.31",
+		"@mutsuntsai/eslint": "^1.6.0",
+		"@rsbuild/core": "^2.3.8",
+		"@rslib/core": "^1.0.3",
+		"@rspack/core": "^2.3.6",
+		"@rstest/core": "^0.12.6",
+		"@types/node": "^26.6.3",
+		"@vue/compiler-sfc": "^3.5.47",
+		"eslint": "^10.11.0",
+		"typescript": "^6.0.3"
+	},
+	"peerDependencies": {
+		"@rsbuild/core": "^2.0.0",
+		"@vue/compiler-sfc": "^3.0.0",
+		"typescript": ">=5.0.0"
+	},
+	"peerDependenciesMeta": {
+		"@vue/compiler-sfc": {
+			"optional": true
+		}
+	},
+	"dependencies": {
+		"@jridgewell/remapping": "^2.3.5",
+		"magic-string": "^1.4.5"
+	},
+	"sideEffects": false
+}

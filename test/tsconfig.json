@@ -1,0 +1,24 @@
+{
+	"compilerOptions": {
+		"rootDir": "../",
+		"noEmit": true,
+		"isolatedModules": true,
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"preserveSymlinks": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"strict": true,
+		"target": "esnext",
+		"lib": [
+			"ESNext"
+		],
+		"types": [
+			"node"
+		]
+	},
+	"include": [
+		"./**/*.ts"
+	]
+}
