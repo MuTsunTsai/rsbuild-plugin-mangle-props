@@ -60,7 +60,7 @@ A property name matching `pattern` is mangled unless it is:
 - a "dunder" name (starting with `__`);
 - in `reserved`, or used in the directories of `reserveFrom`;
 - exported by a module (modules can be imported as namespace objects, and Rspack mangles exports by itself anyway);
-- used as a property name or a string in the scanned packages (see `packages`) or in HTML files in the sources;
+- used as a property name or a string in the scanned packages (see `packages`, and [Using types for dependencies](#using-types-for-dependencies)) or in HTML files in the sources;
 - declared in a TypeScript namespace and also declared as a variable, function etc. outside of namespaces in the same file or globally (see below).
 
 Members of TypeScript namespaces are compiled into property assignments using the names of the declarations,
@@ -76,6 +76,32 @@ Use the `report` option to see which names are mangled or skipped, and why.
 Mangled names always start with `$` (`$a`, `$b`, ...),
 so they never collide with ordinary property names.
 More frequent names get shorter names.
+
+## Using types for dependencies
+
+By default, any name used as a property name or a string in `packages` is not mangled,
+since without type information, the plugin cannot tell whether `a._x` in your code is your own property or that of a package.
+This is quite conservative, as packages like Vue and Pixi.js have lots of internal members with such names.
+
+Given the `tsconfig` files of your sources, the plugin uses the TypeScript type checker to find out.
+A name used in the packages is mangled anyway, unless a property with that name in your code:
+
+- accesses a member declared in a package (`thing._x`, `thing["_x"]`, `const { _x } = thing`);
+- overrides or implements a member of a base class or an interface from a package;
+- is in an object literal contextually typed by a type from a package;
+- belongs to a value passed to, or assigned as, a type from a package having a member with the name;
+- is accessed on a value of type `any` or of an unknown type;
+- is used in a file not covered by the tsconfig files (such as Vue SFCs).
+
+```ts
+pluginMangleProps({
+	tsconfig: ["src/tsconfig.json"], // project references are followed
+}),
+```
+
+This takes a few seconds for creating the TypeScript programs at the start of the build.
+Since such names still appear in the output of the packages, they are excluded from the verification after the build.
+They are marked with `typed: true` in the report.
 
 ## Decorators
 
@@ -128,6 +154,7 @@ For the rest, see [Debugging](#debugging).
 | `reserved` | `string[]` | | Additional names that should not be mangled. |
 | `reserveFrom` | `string[]` | | Directories whose property names should not be mangled, such as E2E tests. |
 | `packages` | `string[]` | `dependencies` in `package.json` | Packages (and their dependencies) to be scanned for names to be reserved. `@swc/helpers` is always included. |
+| `tsconfig` | `string \| string[]` | | tsconfig files of the sources, for telling apart properties from those of `packages` with types; see below. |
 | `debug` | `boolean \| string` | `false` | Generates readable names; see below. |
 | `verify` | `boolean` | `true` | Checks that no original name survives in the output. |
 | `report` | `string` | | Writes a JSON report of the mangling to this path. |

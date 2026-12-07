@@ -3,6 +3,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 
 import { AmbiguityTracker } from "./ambiguity.ts";
+import { findTypedSafe } from "./typed.ts";
 import { findExports, findSites } from "./walk.ts";
 
 import type { SiteKind } from "./walk.ts";
@@ -28,6 +29,11 @@ export interface MangleMapOptions {
 	/** Directory for caching the scanning results of packages. */
 	cacheDir?: string;
 	/**
+	 * tsconfig files (relative to root) for deciding with types whether
+	 * the names used in the packages can still be mangled.
+	 */
+	tsconfig?: string[];
+	/**
 	 * If set, generates readable names `_$<name>$<debug>_` instead of short
 	 * names; see the `debug` option of the plugin.
 	 */
@@ -50,6 +56,11 @@ export interface MangleMap {
 	map: Record<string, string>;
 	/** Names declared in namespaces (and mangled). */
 	scoped: string[];
+	/**
+	 * Names used in the dependencies but mangled anyway, since the types
+	 * show that the properties in the sources are not theirs.
+	 */
+	typedSafe: string[];
 	/** Hash of the map. */
 	digest: string;
 	/** Names matching the pattern that are not mangled, with the reasons. */
@@ -81,6 +92,8 @@ interface SourceScan {
 interface Exclusions extends SourceScan {
 	reserved: Set<string>;
 	libTokens: Set<string>;
+	/** Names in `libTokens` that can be mangled according to the types. */
+	typedSafe: Set<string>;
 }
 
 /**
@@ -94,12 +107,14 @@ export async function createMangleMap(
 		...options.sources, ...options.reserveFrom ?? [],
 	]);
 	const scan = scanSources(options, sfc);
+	const libTokens = scanPackages(
+		root, options.packages, pattern, options.cacheDir
+	);
 	const ex: Exclusions = {
 		...scan,
 		reserved: scanReserved(options, sfc),
-		libTokens: scanPackages(
-			root, options.packages, pattern, options.cacheDir
-		),
+		libTokens,
+		typedSafe: findTypedSafe(options, scan.names, libTokens),
 	};
 
 	const skipped = new Map<string, SkipReason>();
@@ -116,7 +131,8 @@ export async function createMangleMap(
 		.update(JSON.stringify([map, scoped]))
 		.digest("hex")
 		.slice(0, DIGEST_LENGTH);
-	return { map, scoped, digest, skipped, names: scan.names };
+	const typedSafe = [...ex.typedSafe].filter(n => Object.hasOwn(map, n));
+	return { map, scoped, typedSafe, digest, skipped, names: scan.names };
 }
 
 function getSkipReason(name: string, ex: Exclusions): SkipReason | null {
@@ -125,7 +141,9 @@ function getSkipReason(name: string, ex: Exclusions): SkipReason | null {
 	if(ex.exported.has(name)) return "exported";
 	// Identifiers in namespaces with this name may refer to outer variables.
 	if(ex.ambiguous.has(name)) return "ambiguous";
-	if(ex.libTokens.has(name)) return "used in dependencies";
+	if(ex.libTokens.has(name) && !ex.typedSafe.has(name)) {
+		return "used in dependencies";
+	}
 	if(ex.htmlTokens.has(name)) return "used in HTML";
 	return null;
 }

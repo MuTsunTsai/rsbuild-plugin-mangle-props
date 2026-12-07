@@ -1,0 +1,7 @@
+{
+	"name": "fixture-typed",
+	"private": true,
+	"dependencies": {
+		"tlib": "*"
+	}
+}

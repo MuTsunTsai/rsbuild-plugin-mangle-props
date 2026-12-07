@@ -50,6 +50,14 @@ export interface PluginManglePropsOptions {
 	packages?: string[];
 
 	/**
+	 * tsconfig files (relative to the root) of the sources.
+	 * If given, the type checker is used to decide whether the properties
+	 * with names used in `packages` belong to the packages; if none of them
+	 * do, the names are mangled anyway. Project references are followed.
+	 */
+	tsconfig?: string | string[];
+
+	/**
 	 * Generates readable names for diagnosing problems caused by mangling,
 	 * in the same format as the `debug` option of Terser's property mangling:
 	 * `$foo` becomes `_$$foo$_`, or `_$$foo$<debug>_` if a string is given.
@@ -135,6 +143,8 @@ function createContext(
 			reserveFrom: options.reserveFrom,
 			packages: getPackages(root, options.packages),
 			cacheDir: path.join(api.context.cachePath, "mangle-props"),
+			tsconfig: typeof options.tsconfig == "string" ?
+				[options.tsconfig] : options.tsconfig,
 			debug: options.debug === true ? "" : options.debug || undefined,
 		});
 		if(options.report) {
@@ -195,7 +205,11 @@ function setupVerification(ctx: Context): void {
 	const { api, enabled, getResult, pattern } = ctx;
 	api.processAssets({ stage: "summarize" }, async ({ assets, compilation }) => {
 		if(!enabled()) return;
-		const { map } = await getResult();
+		const result = await getResult();
+		// Names mangled thanks to the types are still used by the
+		// dependencies, so they cannot be checked in the output.
+		const map = Object.fromEntries(Object.entries(result.map)
+			.filter(([name]) => !result.typedSafe.includes(name)));
 		const errors: string[] = [];
 		for(const [name, asset] of Object.entries(assets)) {
 			if(!/\.(c|m)?js$/.test(name)) continue;
@@ -227,8 +241,13 @@ function getPackages(root: string, packages?: string[]): string[] {
 
 function writeReport(file: string, result: MangleMap): void {
 	const count = (name: string): number => result.names.get(name)!.count;
-	const mangled = Object.entries(result.map)
-		.map(([name, to]) => [name, { mangled: to, count: count(name) }]);
+	const typed = new Set(result.typedSafe);
+	const mangled = Object.entries(result.map).map(([name, to]) => [name, {
+		mangled: to,
+		count: count(name),
+		// Used in dependencies, but the types show they are different.
+		...typed.has(name) ? { typed: true } : {},
+	}]);
 	const skipped = [...result.skipped]
 		.map(([name, reason]) => [name, { reason, count: count(name) }]);
 	const report = {
