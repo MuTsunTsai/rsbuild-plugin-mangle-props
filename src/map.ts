@@ -192,12 +192,14 @@ function scanSources(options: MangleMapOptions, sfc?: VueSFC): SourceScan {
 
 function scanReserved(options: MangleMapOptions, sfc?: VueSFC): Set<string> {
 	const reserved = new Set(options.reserved);
-	for(const dir of options.reserveFrom ?? []) {
-		for(const file of listFiles(path.join(options.root, dir), SCRIPT_EXT)) {
-			for(const code of getScripts(file, sfc)) {
-				for(const site of findSites(code, file, options.pattern)) {
-					reserved.add(site.name);
-				}
+	const files = (options.reserveFrom ?? []).flatMap(dir => [
+		...listFiles(path.join(options.root, dir), SCRIPT_EXT),
+	]);
+	for(const file of files) {
+		for(const code of getScripts(file, sfc)) {
+			for(const site of findSites(code, file, options.pattern)) {
+				// Local variables don't matter.
+				if(site.kind != "outer") reserved.add(site.name);
 			}
 		}
 	}
